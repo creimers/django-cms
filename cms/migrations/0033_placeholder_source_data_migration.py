@@ -28,21 +28,31 @@ def forwards(apps, schema_editor):
 
             # Model has related field/s with Placeholder.
             # Now get all the objects for the model and populate source field.
-            cur_ct_obj = ContentType.objects.get_for_model(model_class)
+            try:
+                cur_ct_obj = ContentType.objects.get_for_model(model_class)
+            except Exception as e:
+                print(f"Warning: Could not get ContentType for model {model_class._meta.label}: {e}")
+                continue
 
             for obj in model_class.objects.using(db_alias):
                 for pl_field in pl_related_fields:
-                    obj_placeholder_field = getattr(obj, pl_field.name)
+                    try:
+                        obj_placeholder_field = getattr(obj, pl_field.name)
 
-                    if pl_field.many_to_many:
-                        obj_placeholder_field.update(
-                            content_type_id=cur_ct_obj.pk,
-                            object_id=obj.pk,
-                        )
-                    else:
-                        obj_placeholder_field.content_type_id = cur_ct_obj.pk
-                        obj_placeholder_field.object_id = obj.pk
-                        obj_placeholder_field.save()
+                        if pl_field.many_to_many:
+                            obj_placeholder_field.update(
+                                content_type_id=cur_ct_obj.pk,
+                                object_id=obj.pk,
+                            )
+                        elif obj_placeholder_field:
+                            obj_placeholder_field.content_type_id = cur_ct_obj.pk
+                            obj_placeholder_field.object_id = obj.pk
+                            obj_placeholder_field.save()
+                        else:
+                            print(f"Info: Skipping None placeholder field '{pl_field.name}' on {model_class._meta.label} object {obj.pk}")
+                    except Exception as e:
+                        print(f"Error processing {model_class._meta.label} object {obj.pk}, field '{pl_field.name}': {e}")
+                        raise
 
 
 class Migration(migrations.Migration):
